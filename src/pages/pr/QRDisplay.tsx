@@ -1,0 +1,82 @@
+import { useState, useEffect } from "react";
+import { useParams, useNavigate } from "react-router-dom";
+import { mockMeetings, mockAttendance } from "@/lib/mock-data";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { ArrowLeft, RefreshCw, Users, Clock } from "lucide-react";
+import { format } from "date-fns";
+
+export default function QRDisplay() {
+  const { meetingId } = useParams();
+  const navigate = useNavigate();
+  const meeting = mockMeetings.find((m) => m.id === meetingId);
+  const [attendanceCount, setAttendanceCount] = useState(
+    mockAttendance.filter((a) => a.meeting_id === meetingId).length
+  );
+  const [qrToken, setQrToken] = useState(meeting?.qr_token || "");
+
+  // Simulate live attendance count updates
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setAttendanceCount((prev) => prev + (Math.random() > 0.7 ? 1 : 0));
+    }, 10000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const refreshQR = () => {
+    setQrToken(`tk_${crypto.randomUUID().slice(0, 12)}`);
+  };
+
+  if (!meeting) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <p className="text-muted-foreground">Meeting not found</p>
+      </div>
+    );
+  }
+
+  const attendanceUrl = `${window.location.origin}/mark-attendance?token=${qrToken}`;
+  // Using a QR code API for display (mock — in production use a QR library)
+  const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=${encodeURIComponent(attendanceUrl)}`;
+
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center bg-background p-6">
+      <div className="absolute left-4 top-4">
+        <Button variant="ghost" onClick={() => navigate("/pr/meetings")}>
+          <ArrowLeft className="mr-2 h-4 w-4" />Back
+        </Button>
+      </div>
+
+      <div className="flex flex-col items-center gap-6 animate-fade-in">
+        <div className="text-center">
+          <h1 className="text-3xl font-bold">{meeting.title}</h1>
+          <div className="mt-2 flex items-center justify-center gap-4 text-sm text-muted-foreground">
+            <span className="flex items-center gap-1">
+              <Clock className="h-4 w-4" />
+              {format(new Date(meeting.start_time), "h:mm a")} — {format(new Date(meeting.end_time), "h:mm a")}
+            </span>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border-4 border-primary/20 bg-card p-6 shadow-lg">
+          <img src={qrImageUrl} alt="QR Code" className="h-72 w-72 sm:h-96 sm:w-96" />
+        </div>
+
+        <div className="flex items-center gap-6">
+          <div className="flex items-center gap-2 rounded-full bg-primary/10 px-5 py-2">
+            <Users className="h-5 w-5 text-primary" />
+            <span className="text-lg font-bold">{attendanceCount}</span>
+            <span className="text-sm text-muted-foreground">attended</span>
+          </div>
+          <Button variant="outline" onClick={refreshQR}>
+            <RefreshCw className="mr-2 h-4 w-4" />Refresh QR
+          </Button>
+        </div>
+
+        <p className="max-w-sm text-center text-xs text-muted-foreground">
+          Members can scan this QR code or visit the attendance link to mark their attendance.
+        </p>
+      </div>
+    </div>
+  );
+}
