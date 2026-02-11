@@ -14,12 +14,13 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
-import { QrCode, ScanLine, CheckCircle2, LogOut } from "lucide-react";
+import { QrCode, ScanLine, CheckCircle2, LogOut, KeyRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 const navItems = [
   { title: "Scan QR", url: "/scanner", icon: ScanLine },
   { title: "Mark via Link", url: "/mark-attendance", icon: CheckCircle2 },
+  { title: "Change Password", url: "/change-password", icon: KeyRound },
 ];
 
 export function MemberLayout() {

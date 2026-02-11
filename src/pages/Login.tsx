@@ -53,7 +53,7 @@ export default function Login() {
       <Card className="w-full max-w-sm">
         <CardHeader className="text-center">
           <CardTitle>Sign In</CardTitle>
-          <CardDescription>Enter your credentials to continue</CardDescription>
+          
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -102,6 +102,13 @@ export default function Login() {
             <Link to="/signup" className="font-medium text-primary hover:underline">
               Sign up
             </Link>
+          </p>
+          <p className="mt-2 text-center text-xs text-muted-foreground">
+            Members and PR can{" "}
+            <Link to="/change-password" className="font-medium text-primary hover:underline">
+              change their password
+            </Link>{" "}
+            after logging in.
           </p>
         </CardContent>
       </Card>

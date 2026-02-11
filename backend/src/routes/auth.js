@@ -1,6 +1,7 @@
 import express from "express";
 import bcrypt from "bcryptjs";
 import { User } from "../models/User.js";
+import { authRequired } from "../middleware/auth.js";
 import { signAuthToken } from "../middleware/auth.js";
 
 const router = express.Router();
@@ -78,6 +79,40 @@ router.post("/login", async (req, res) => {
   } catch (err) {
     console.error("Login error", err);
     res.status(500).json({ message: "Failed to login" });
+  }
+});
+
+// POST /api/auth/change-password
+router.post("/change-password", authRequired, async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ message: "Current password and new password are required" });
+    }
+
+    if (newPassword.length < 8) {
+      return res.status(400).json({ message: "New password must be at least 8 characters long" });
+    }
+
+    const user = await User.findById(req.user.id);
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    const isCurrentValid = await bcrypt.compare(currentPassword, user.password_hash);
+    if (!isCurrentValid) {
+      return res.status(400).json({ message: "Current password is incorrect" });
+    }
+
+    const password_hash = await bcrypt.hash(newPassword, 10);
+    user.password_hash = password_hash;
+    await user.save();
+
+    return res.json({ message: "Password updated successfully" });
+  } catch (err) {
+    console.error("Change password error", err);
+    res.status(500).json({ message: "Failed to change password" });
   }
 });
 

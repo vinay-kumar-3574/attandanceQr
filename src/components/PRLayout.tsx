@@ -14,12 +14,13 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
-import { CalendarDays, QrCode, LogOut, ScanLine } from "lucide-react";
+import { CalendarDays, QrCode, LogOut, ScanLine, KeyRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 const navItems = [
   { title: "Meetings", url: "/pr/meetings", icon: CalendarDays },
   { title: "Scan Students", url: "/pr/scan-student", icon: ScanLine },
+  { title: "Change Password", url: "/change-password", icon: KeyRound },
 ];
 
 export function PRLayout() {

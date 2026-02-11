@@ -11,6 +11,7 @@ import { PRLayout } from "@/components/PRLayout";
 import { MemberLayout } from "@/components/MemberLayout";
 import Login from "@/pages/Login";
 import Signup from "@/pages/Signup";
+import ChangePassword from "@/pages/ChangePassword";
 import Dashboard from "@/pages/admin/Dashboard";
 import Members from "@/pages/admin/Members";
 import Meetings from "@/pages/admin/Meetings";
@@ -36,6 +37,14 @@ const App = () => (
               <Route path="/" element={<Navigate to="/login" replace />} />
               <Route path="/login" element={<Login />} />
               <Route path="/signup" element={<Signup />} />
+              <Route
+                path="/change-password"
+                element={
+                  <ProtectedRoute allowedRoles={["admin", "pr", "member"]}>
+                    <ChangePassword />
+                  </ProtectedRoute>
+                }
+              />
 
               {/* Admin routes */}
               <Route path="/admin" element={<ProtectedRoute allowedRoles={["admin"]}><AdminLayout /></ProtectedRoute>}>
