@@ -1,32 +1,48 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { mockMeetings, mockAttendance } from "@/lib/mock-data";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ArrowLeft, RefreshCw, Users, Clock } from "lucide-react";
 import { format } from "date-fns";
+import type { Meeting } from "@/lib/mock-data";
+import { api } from "@/lib/api";
+import { toast } from "@/hooks/use-toast";
 
 export default function QRDisplay() {
   const { meetingId } = useParams();
   const navigate = useNavigate();
-  const meeting = mockMeetings.find((m) => m.id === meetingId);
-  const [attendanceCount, setAttendanceCount] = useState(
-    mockAttendance.filter((a) => a.meeting_id === meetingId).length
-  );
-  const [qrToken, setQrToken] = useState(meeting?.qr_token || "");
+  const [meeting, setMeeting] = useState<Meeting | null>(null);
+  const [attendanceCount, setAttendanceCount] = useState(0);
+  const [qrToken, setQrToken] = useState("");
   const [remaining, setRemaining] = useState(30);
 
-  // Simulate live attendance count updates
   useEffect(() => {
-    const interval = setInterval(() => {
-      setAttendanceCount((prev) => prev + (Math.random() > 0.7 ? 1 : 0));
-    }, 10000);
-    return () => clearInterval(interval);
-  }, []);
+    const load = async () => {
+      if (!meetingId) return;
+      try {
+        const [m, report] = await Promise.all([
+          api.get(`/meetings/${meetingId}`),
+          api.get(`/reports/meeting/${meetingId}`),
+        ]);
+        setMeeting(m as Meeting);
+        setQrToken((m as Meeting).qr_token);
+        setAttendanceCount((report.totalAttended as number) ?? 0);
+      } catch (err: any) {
+        toast({ title: "Failed to load meeting", description: err.message, variant: "destructive" });
+      }
+    };
+    load();
+  }, [meetingId]);
 
-  const refreshQR = () => {
-    setQrToken(`tk_${crypto.randomUUID().slice(0, 12)}`);
-    setRemaining(30);
+  const refreshQR = async () => {
+    if (!meetingId) return;
+    try {
+      const data = await api.post(`/meetings/${meetingId}/refresh-token`);
+      setQrToken(data.qr_token as string);
+      setRemaining(30);
+    } catch (err: any) {
+      toast({ title: "Failed to refresh QR", description: err.message, variant: "destructive" });
+    }
   };
 
   useEffect(() => {

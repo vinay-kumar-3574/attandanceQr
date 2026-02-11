@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { mockMeetings, mockAttendance, mockMembers } from "@/lib/mock-data";
+import { useEffect, useState } from "react";
+import type { Meeting } from "@/lib/mock-data";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -7,14 +7,50 @@ import { Button } from "@/components/ui/button";
 import { Download } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { format } from "date-fns";
+import { api } from "@/lib/api";
 
 export default function Reports() {
+  const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [selectedMeeting, setSelectedMeeting] = useState<string>("");
+  const [attendance, setAttendance] = useState<
+    { id: string; user_name: string; user_email: string; timestamp: string; latitude: number; longitude: number }[]
+  >([]);
+  const [totalMembers, setTotalMembers] = useState(0);
+  const [rate, setRate] = useState(0);
 
-  const attendance = selectedMeeting ? mockAttendance.filter((a) => a.meeting_id === selectedMeeting) : [];
-  const meeting = mockMeetings.find((m) => m.id === selectedMeeting);
-  const totalMembers = mockMembers.filter((m) => m.role === "member").length;
-  const rate = totalMembers > 0 ? Math.round((attendance.length / totalMembers) * 100) : 0;
+  const meeting = meetings.find((m) => m.id === selectedMeeting);
+
+  useEffect(() => {
+    const loadMeetings = async () => {
+      try {
+        const data = await api.get("/meetings");
+        setMeetings(data as Meeting[]);
+      } catch (err: any) {
+        toast({ title: "Failed to load meetings", description: err.message, variant: "destructive" });
+      }
+    };
+    loadMeetings();
+  }, []);
+
+  useEffect(() => {
+    const loadReport = async () => {
+      if (!selectedMeeting) {
+        setAttendance([]);
+        setTotalMembers(0);
+        setRate(0);
+        return;
+      }
+      try {
+        const data = await api.get(`/reports/meeting/${selectedMeeting}`);
+        setAttendance(data.attendance ?? []);
+        setTotalMembers(data.totalMembers ?? 0);
+        setRate(data.rate ?? 0);
+      } catch (err: any) {
+        toast({ title: "Failed to load report", description: err.message, variant: "destructive" });
+      }
+    };
+    loadReport();
+  }, [selectedMeeting]);
 
   const exportCSV = () => {
     if (!attendance.length) return;
@@ -41,8 +77,10 @@ export default function Reports() {
         <Select value={selectedMeeting} onValueChange={setSelectedMeeting}>
           <SelectTrigger className="w-80"><SelectValue placeholder="Select a meeting" /></SelectTrigger>
           <SelectContent>
-            {mockMeetings.map((m) => (
-              <SelectItem key={m.id} value={m.id}>{m.title} — {format(new Date(m.start_time), "MMM d, yyyy")}</SelectItem>
+            {meetings.map((m) => (
+              <SelectItem key={m.id} value={m.id}>
+                {m.title} — {format(new Date(m.start_time), "MMM d, yyyy")}
+              </SelectItem>
             ))}
           </SelectContent>
         </Select>
@@ -98,8 +136,8 @@ export default function Reports() {
                     <TableCell className="font-medium">{a.user_name}</TableCell>
                     <TableCell>{a.user_email}</TableCell>
                     <TableCell>{format(new Date(a.timestamp), "MMM d, yyyy h:mm:ss a")}</TableCell>
-                    <TableCell>{a.latitude.toFixed(4)}</TableCell>
-                    <TableCell>{a.longitude.toFixed(4)}</TableCell>
+                    <TableCell>{a.latitude != null ? a.latitude.toFixed(4) : "-"}</TableCell>
+                    <TableCell>{a.longitude != null ? a.longitude.toFixed(4) : "-"}</TableCell>
                   </TableRow>
                 ))}
                 {attendance.length === 0 && (

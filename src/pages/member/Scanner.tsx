@@ -1,12 +1,13 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/hooks/use-toast";
 import { Camera, CheckCircle2, Clock, MapPin, XCircle } from "lucide-react";
 import { format } from "date-fns";
-import { mockMeetings, Meeting } from "@/lib/mock-data";
+import { Meeting } from "@/lib/mock-data";
 import { useAuth } from "@/contexts/AuthContext";
+import { api } from "@/lib/api";
 import {
   Dialog,
   DialogContent,
@@ -30,21 +31,50 @@ export default function Scanner() {
   const [feedbackForm, setFeedbackForm] = useState({ rating: "", comments: "" });
   const [scannerOpen, setScannerOpen] = useState(false);
   const { user } = useAuth();
+  const [activeMeetings, setActiveMeetings] = useState<Meeting[]>([]);
+  const [isLoadingMeetings, setIsLoadingMeetings] = useState<boolean>(false);
+  const scannerContainerRef = useRef<HTMLDivElement | null>(null);
+  const html5ScannerRef = useRef<any | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const activeMeetings = useMemo(
-    () =>
-      mockMeetings.filter(
-        (m) => m.is_active && new Date(m.end_time).getTime() > Date.now(),
-      ),
-    [],
-  );
+  useEffect(() => {
+    let isMounted = true;
+    const loadMeetings = async () => {
+      try {
+        setIsLoadingMeetings(true);
+        const data = await api.get("/meetings/active");
+        if (!isMounted) return;
+        setActiveMeetings(data as Meeting[]);
+      } catch (err: any) {
+        toast({
+          title: "Failed to load meetings",
+          description: err.message,
+          variant: "destructive",
+        });
+      } finally {
+        if (isMounted) setIsLoadingMeetings(false);
+      }
+    };
+    loadMeetings();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const selectedMeeting: Meeting | undefined = useMemo(
     () => activeMeetings.find((m) => m.id === (selectedMeetingId ?? "")),
     [activeMeetings, selectedMeetingId],
   );
 
-  const startScanning = (meetingOverride?: Meeting) => {
+  const stopScanner = () => {
+    const instance = html5ScannerRef.current;
+    if (instance && typeof instance.clear === "function") {
+      instance.clear().catch(() => undefined);
+    }
+    html5ScannerRef.current = null;
+  };
+
+  const startScanning = async (meetingOverride?: Meeting) => {
     const meetingToUse = meetingOverride ?? selectedMeeting;
     if (!meetingToUse) {
       toast({
@@ -57,33 +87,85 @@ export default function Scanner() {
 
     setSelectedMeetingId(meetingToUse.id);
     setScanState("scanning");
-    setTimeout(() => {
-      const success = Math.random() > 0.2;
-      if (success && meetingToUse) {
-        setScanState("success");
-        setResult({
-          meetingTitle: meetingToUse.title,
-          time: new Date().toLocaleString(),
-          location: meetingToUse.location_name,
-        });
-        toast({
-          title: "Attendance marked!",
-          description: `You have been checked in for "${meetingToUse.title}".`,
-        });
-      } else {
-        setScanState("error");
-        toast({
-          title: "Scan failed",
-          description: "QR code expired or attendance already marked.",
-          variant: "destructive",
-        });
-      }
-    }, 2000);
+
+    try {
+      const { Html5QrcodeScanner } = (await import("html5-qrcode")) as any;
+      if (!scannerContainerRef.current) return;
+
+      // Clear previous instance if any
+      stopScanner();
+
+      const config = {
+        fps: 10,
+        qrbox: 250,
+      };
+
+      const scanner = new Html5QrcodeScanner("member-qr-reader", config, false);
+      html5ScannerRef.current = scanner;
+
+      scanner.render(
+        async (decodedText: string) => {
+          try {
+            // Stop after first successful scan
+            stopScanner();
+
+            let token: string | null = null;
+            try {
+              const url = new URL(decodedText);
+              token = url.searchParams.get("token");
+            } catch {
+              token = decodedText;
+            }
+
+            if (!token) {
+              throw new Error("Invalid QR data");
+            }
+
+            const response = await api.post("/attendance/mark-from-token", {
+              token,
+            });
+
+            const meetingInfo = response.meeting as { title: string; location_name: string };
+
+            setScanState("success");
+            setResult({
+              meetingTitle: meetingInfo?.title ?? meetingToUse.title,
+              time: new Date().toLocaleString(),
+              location: meetingInfo?.location_name ?? meetingToUse.location_name,
+            });
+            toast({
+              title: "Attendance marked!",
+              description: `You have been checked in for "${meetingInfo?.title ?? meetingToUse.title}".`,
+            });
+          } catch (err: any) {
+            setScanState("error");
+            toast({
+              title: "Scan failed",
+              description: err.message || "QR code expired or attendance already marked.",
+              variant: "destructive",
+            });
+          }
+        },
+        (errorMessage: string) => {
+          // Ignore mild scan errors, only log for debugging
+          console.debug("QR scan error", errorMessage);
+        },
+      );
+    } catch (err: any) {
+      console.error("Failed to start scanner", err);
+      setScanState("error");
+      toast({
+        title: "Scanner error",
+        description: err.message || "Failed to start camera",
+        variant: "destructive",
+      });
+    }
   };
 
   const reset = () => {
     setScanState("idle");
     setResult(null);
+    stopScanner();
   };
 
   const todayLabel = format(new Date(), "yyyy-MM-dd");
@@ -103,7 +185,15 @@ export default function Scanner() {
           {selectedMeeting && <Badge variant="outline">Selected: {selectedMeeting.title}</Badge>}
         </div>
 
-        {activeMeetings.length === 0 && (
+        {isLoadingMeetings && (
+          <Card>
+            <CardContent className="py-10 text-center text-sm text-muted-foreground">
+              Loading active meetings...
+            </CardContent>
+          </Card>
+        )}
+
+        {!isLoadingMeetings && activeMeetings.length === 0 && (
           <Card>
             <CardContent className="py-10 text-center text-sm text-muted-foreground">
               No active meetings available to mark attendance.
@@ -168,7 +258,7 @@ export default function Scanner() {
                     Mark Attendance for {todayLabel}
                   </Button>
                   <div className="mt-2 grid gap-2 text-[11px]">
-                    <Button
+                  <Button
                       type="button"
                       variant="secondary"
                       className="w-full justify-center rounded-lg bg-white/15 text-white hover:bg-white/25"
@@ -213,7 +303,7 @@ export default function Scanner() {
           }
         }}
       >
-        <DialogContent className="max-w-md">
+          <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>Scan QR Code</DialogTitle>
             <DialogDescription>
@@ -233,6 +323,64 @@ export default function Scanner() {
                   {selectedMeeting ? "Start Scanner" : "Select a meeting to start"}
                 </Button>
                 <p className="text-xs text-muted-foreground">Camera access will be requested</p>
+                <div className="flex flex-col items-center gap-2">
+                  <p className="text-[11px] text-muted-foreground">or upload a QR code image</p>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="text-xs"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      try {
+                        const { Html5Qrcode } = (await import("html5-qrcode")) as any;
+                        const html5 = new Html5Qrcode("member-qr-file-reader");
+                        const decodedText = await html5.scanFile(file, true);
+                        await html5.clear();
+
+                        let token: string | null = null;
+                        try {
+                          const url = new URL(decodedText);
+                          token = url.searchParams.get("token");
+                        } catch {
+                          token = decodedText;
+                        }
+
+                        if (!token) {
+                          throw new Error("Invalid QR data");
+                        }
+
+                        const response = await api.post("/attendance/mark-from-token", {
+                          token,
+                        });
+
+                        const meetingInfo = response.meeting as { title: string; location_name: string };
+                        setScanState("success");
+                        setResult({
+                          meetingTitle: meetingInfo?.title ?? selectedMeeting?.title ?? "Meeting",
+                          time: new Date().toLocaleString(),
+                          location: meetingInfo?.location_name ?? selectedMeeting?.location_name ?? "",
+                        });
+                        toast({
+                          title: "Attendance marked!",
+                          description: `You have been checked in for "${meetingInfo?.title ?? "Meeting"}".`,
+                        });
+                      } catch (err: any) {
+                        toast({
+                          title: "File scan failed",
+                          description: err.message || "Could not read QR from image",
+                          variant: "destructive",
+                        });
+                      } finally {
+                        if (fileInputRef.current) {
+                          fileInputRef.current.value = "";
+                        }
+                      }
+                    }}
+                  />
+                  <div id="member-qr-file-reader" className="hidden" />
+                </div>
               </CardContent>
             </Card>
           )}
@@ -240,11 +388,15 @@ export default function Scanner() {
           {scanState === "scanning" && (
             <Card className="w-full border-none shadow-none">
               <CardContent className="flex flex-col items-center gap-6 py-6">
-                <div className="relative flex h-48 w-48 items-center justify-center rounded-2xl bg-muted">
+                <div className="relative flex h-64 w-64 items-center justify-center rounded-2xl bg-muted">
                   <div className="absolute inset-0 animate-pulse rounded-2xl border-2 border-primary/50" />
-                  <Camera className="h-16 w-16 text-primary/50" />
+                  <div
+                    id="member-qr-reader"
+                    ref={scannerContainerRef}
+                    className="relative h-full w-full overflow-hidden rounded-2xl"
+                  />
                 </div>
-                <p className="text-sm text-muted-foreground">Scanning...</p>
+                <p className="text-sm text-muted-foreground">Align the QR code inside the frame</p>
                 <Button variant="outline" onClick={reset}>
                   Cancel
                 </Button>
@@ -314,13 +466,19 @@ export default function Scanner() {
             <div className="flex flex-col items-center gap-4 py-4">
               <p className="text-sm font-medium text-center">{qrMeeting.title}</p>
               <div className="rounded-xl border bg-muted p-3">
-                <img
-                  src={`https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(
-                    `${window.location.origin}/mark-attendance?token=tk_${qrMeeting.id}_${user?.email ?? "guest"}`,
-                  )}`}
-                  alt="Attendance QR"
-                  className="h-52 w-52"
-                />
+                {user && (
+                  <img
+                    src={`https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(
+                      JSON.stringify({
+                        type: "student",
+                        meetingId: qrMeeting.id,
+                        email: user.email,
+                      }),
+                    )}`}
+                    alt="Attendance QR"
+                    className="h-52 w-52"
+                  />
+                )}
               </div>
             </div>
           )}

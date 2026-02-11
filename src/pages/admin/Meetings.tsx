@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { mockMeetings, Meeting } from "@/lib/mock-data";
+import { useEffect, useState } from "react";
+import type { Meeting } from "@/lib/mock-data";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Plus, Video, MapPin, RefreshCw } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { format } from "date-fns";
+import { api } from "@/lib/api";
 
 function getMeetingStatus(m: Meeting): "active" | "upcoming" | "past" {
   const now = Date.now();
@@ -22,7 +23,7 @@ function getMeetingStatus(m: Meeting): "active" | "upcoming" | "past" {
 }
 
 export default function Meetings() {
-  const [meetings, setMeetings] = useState<Meeting[]>(mockMeetings);
+  const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [form, setForm] = useState({
     title: "", description: "", start_time: "", end_time: "",
@@ -30,42 +31,78 @@ export default function Meetings() {
     latitude: "", longitude: "",
   });
 
-  const toggleActive = (id: string) => {
-    setMeetings((prev) => prev.map((m) => (m.id === id ? { ...m, is_active: !m.is_active } : m)));
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const data = await api.get("/meetings");
+        setMeetings(data as Meeting[]);
+      } catch (err: any) {
+        toast({ title: "Failed to load meetings", description: err.message, variant: "destructive" });
+      }
+    };
+    load();
+  }, []);
+
+  const toggleActive = async (id: string) => {
+    try {
+      const updated = (await api.patch(`/meetings/${id}/toggle-active`)) as Meeting;
+      setMeetings((prev) => prev.map((m) => (m.id === id ? updated : m)));
+    } catch (err: any) {
+      toast({ title: "Failed to update meeting", description: err.message, variant: "destructive" });
+    }
   };
 
-  const refreshToken = (id: string) => {
-    setMeetings((prev) => prev.map((m) =>
-      m.id === id ? { ...m, qr_token: `tk_${crypto.randomUUID().slice(0, 12)}`, qr_expires_at: new Date(Date.now() + 3600000).toISOString() } : m
-    ));
-    toast({ title: "QR token refreshed" });
+  const refreshToken = async (id: string) => {
+    try {
+      const data = await api.post(`/meetings/${id}/refresh-token`);
+      setMeetings((prev) =>
+        prev.map((m) =>
+          m.id === id
+            ? { ...m, qr_token: data.qr_token as string, qr_expires_at: (data.qr_expires_at as string) ?? m.qr_expires_at }
+            : m,
+        ),
+      );
+      toast({ title: "QR token refreshed" });
+    } catch (err: any) {
+      toast({ title: "Failed to refresh token", description: err.message, variant: "destructive" });
+    }
   };
 
-  const handleCreate = () => {
+  const handleCreate = async () => {
     if (!form.title.trim() || !form.start_time || !form.end_time) {
       toast({ title: "Validation Error", description: "Title and times are required", variant: "destructive" });
       return;
     }
-    const newMeeting: Meeting = {
-      id: `m${Date.now()}`,
-      title: form.title,
-      description: form.description,
-      start_time: new Date(form.start_time).toISOString(),
-      end_time: new Date(form.end_time).toISOString(),
-      type: form.type,
-      meet_link: form.type === "online" ? form.meet_link : null,
-      location_name: form.location_name || "TBD",
-      latitude: form.latitude ? parseFloat(form.latitude) : null,
-      longitude: form.longitude ? parseFloat(form.longitude) : null,
-      qr_token: `tk_${crypto.randomUUID().slice(0, 12)}`,
-      qr_expires_at: new Date(form.end_time).toISOString(),
-      is_active: true,
-      created_by: "u1",
-    };
-    setMeetings((prev) => [newMeeting, ...prev]);
-    setDialogOpen(false);
-    setForm({ title: "", description: "", start_time: "", end_time: "", type: "offline", meet_link: "", location_name: "", latitude: "", longitude: "" });
-    toast({ title: "Meeting created" });
+    try {
+      const payload = {
+        title: form.title,
+        description: form.description,
+        start_time: form.start_time,
+        end_time: form.end_time,
+        type: form.type,
+        meet_link: form.type === "online" ? form.meet_link : null,
+        location_name: form.location_name || "TBD",
+        latitude: form.latitude ? parseFloat(form.latitude) : null,
+        longitude: form.longitude ? parseFloat(form.longitude) : null,
+      };
+      const created = (await api.post("/meetings", payload)) as Meeting;
+      setMeetings((prev) => [created, ...prev]);
+      setDialogOpen(false);
+      setForm({
+        title: "",
+        description: "",
+        start_time: "",
+        end_time: "",
+        type: "offline",
+        meet_link: "",
+        location_name: "",
+        latitude: "",
+        longitude: "",
+      });
+      toast({ title: "Meeting created" });
+    } catch (err: any) {
+      toast({ title: "Failed to create meeting", description: err.message, variant: "destructive" });
+    }
   };
 
   const statusBadge = (m: Meeting) => {

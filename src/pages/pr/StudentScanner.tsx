@@ -1,11 +1,12 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/hooks/use-toast";
+import { api } from "@/lib/api";
+import type { Meeting, Member } from "@/lib/mock-data";
 import { Camera, CheckCircle2, Clock, MapPin, UserCheck, XCircle } from "lucide-react";
 import { format } from "date-fns";
-import { mockMeetings, mockMembers, Meeting, Member } from "@/lib/mock-data";
 
 type ScanState = "idle" | "scanning" | "success" | "error";
 
@@ -13,21 +14,37 @@ export default function StudentScanner() {
   const [scanState, setScanState] = useState<ScanState>("idle");
   const [selectedMeetingId, setSelectedMeetingId] = useState<string | null>(null);
   const [lastStudent, setLastStudent] = useState<Member | null>(null);
+  const [activeMeetings, setActiveMeetings] = useState<Meeting[]>([]);
+  const scannerContainerRef = useRef<HTMLDivElement | null>(null);
+  const html5ScannerRef = useRef<any | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const activeMeetings = useMemo(
-    () =>
-      mockMeetings.filter(
-        (m) => m.is_active && new Date(m.end_time).getTime() > Date.now(),
-      ),
-    [],
-  );
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const data = await api.get("/meetings/active");
+        setActiveMeetings(data as Meeting[]);
+      } catch (err: any) {
+        toast({ title: "Failed to load meetings", description: err.message, variant: "destructive" });
+      }
+    };
+    load();
+  }, []);
 
   const selectedMeeting: Meeting | undefined = useMemo(
     () => activeMeetings.find((m) => m.id === (selectedMeetingId ?? "")),
     [activeMeetings, selectedMeetingId],
   );
 
-  const startScanning = () => {
+  const stopScanner = () => {
+    const instance = html5ScannerRef.current;
+    if (instance && typeof instance.clear === "function") {
+      instance.clear().catch(() => undefined);
+    }
+    html5ScannerRef.current = null;
+  };
+
+  const startScanning = async () => {
     if (!selectedMeeting) {
       toast({
         title: "Select a meeting first",
@@ -38,33 +55,72 @@ export default function StudentScanner() {
     }
 
     setScanState("scanning");
-    setTimeout(() => {
-      const membersOnly = mockMembers.filter((m) => m.role === "member");
-      const randomStudent =
-        membersOnly[Math.floor(Math.random() * membersOnly.length)] ?? membersOnly[0] ?? null;
 
-      const success = !!randomStudent && Math.random() > 0.1;
+    try {
+      const { Html5QrcodeScanner } = (await import("html5-qrcode")) as any;
+      if (!scannerContainerRef.current) return;
 
-      if (success && randomStudent) {
-        setScanState("success");
-        setLastStudent(randomStudent);
-        toast({
-          title: "Attendance marked",
-          description: `${randomStudent.full_name} marked present for "${selectedMeeting.title}".`,
-        });
-      } else {
-        setScanState("error");
-        toast({
-          title: "Scan failed",
-          description: "Student QR invalid, expired, or already marked for this meeting.",
-          variant: "destructive",
-        });
-      }
-    }, 2000);
+      stopScanner();
+
+      const config = { fps: 10, qrbox: 250 };
+      const scanner = new Html5QrcodeScanner("pr-student-qr-reader", config, false);
+      html5ScannerRef.current = scanner;
+
+      scanner.render(
+        async (decodedText: string) => {
+          try {
+            stopScanner();
+
+            let payload: any;
+            try {
+              payload = JSON.parse(decodedText);
+            } catch {
+              throw new Error("Invalid QR data");
+            }
+
+            if (!payload || payload.type !== "student" || !payload.meetingId || !payload.email) {
+              throw new Error("Invalid student QR");
+            }
+
+            const response = await api.post("/attendance/mark-manual", {
+              meetingId: payload.meetingId,
+              userEmail: payload.email,
+            });
+
+            const student = response.student as Member;
+            setLastStudent(student);
+            setScanState("success");
+            toast({
+              title: "Attendance marked",
+              description: `${student.full_name} marked present.`,
+            });
+          } catch (err: any) {
+            setScanState("error");
+            toast({
+              title: "Scan failed",
+              description: err.message || "Student QR invalid, expired, or already marked for this meeting.",
+              variant: "destructive",
+            });
+          }
+        },
+        (errorMessage: string) => {
+          console.debug("Student QR scan error", errorMessage);
+        },
+      );
+    } catch (err: any) {
+      console.error("Failed to start student scanner", err);
+      setScanState("error");
+      toast({
+        title: "Scanner error",
+        description: err.message || "Failed to start camera",
+        variant: "destructive",
+      });
+    }
   };
 
   const reset = () => {
     setScanState("idle");
+    stopScanner();
   };
 
   return (
@@ -158,11 +214,15 @@ export default function StudentScanner() {
         {scanState === "scanning" && (
           <Card className="w-full">
             <CardContent className="flex flex-col items-center gap-6 py-12">
-              <div className="relative flex h-48 w-48 items-center justify-center rounded-2xl bg-muted">
+              <div className="relative flex h-64 w-64 items-center justify-center rounded-2xl bg-muted">
                 <div className="absolute inset-0 animate-pulse rounded-2xl border-2 border-primary/50" />
-                <Camera className="h-16 w-16 text-primary/50" />
+                <div
+                  id="pr-student-qr-reader"
+                  ref={scannerContainerRef}
+                  className="relative h-full w-full overflow-hidden rounded-2xl"
+                />
               </div>
-              <p className="text-sm text-muted-foreground">Scanning student QR...</p>
+              <p className="text-sm text-muted-foreground">Align the student QR code inside the frame</p>
               <Button variant="outline" onClick={reset}>
                 Cancel
               </Button>

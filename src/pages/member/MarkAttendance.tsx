@@ -4,55 +4,9 @@ import { useAuth } from "@/contexts/AuthContext";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { CheckCircle2, XCircle, Loader2 } from "lucide-react";
-import { mockMeetings, Meeting } from "@/lib/mock-data";
+import { api } from "@/lib/api";
 
 type Status = "loading" | "success" | "error" | "login_required";
-
-type StoredAttendance = {
-  meetingId: string;
-  email: string;
-  timestamp: string;
-};
-
-const ATTENDANCE_STORAGE_KEY = "attendqr_link_attendance";
-
-function loadAttendance(): StoredAttendance[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = window.localStorage.getItem(ATTENDANCE_STORAGE_KEY);
-    if (!raw) return [];
-    return JSON.parse(raw) as StoredAttendance[];
-  } catch {
-    return [];
-  }
-}
-
-function saveAttendance(list: StoredAttendance[]) {
-  if (typeof window === "undefined") return;
-  window.localStorage.setItem(ATTENDANCE_STORAGE_KEY, JSON.stringify(list));
-}
-
-function resolveTokenToMeeting(token: string, fallbackEmail: string | null): {
-  meeting: Meeting | null;
-  attendeeEmail: string | null;
-} {
-  if (!token.startsWith("tk_")) return { meeting: null, attendeeEmail: fallbackEmail };
-
-  const raw = token.slice(3);
-
-  // Personal QR generated from member scanner: tk_<meetingId>_<email>
-  const personalMatch = /^m[0-9]+_/.test(raw);
-  if (personalMatch) {
-    const [meetingId, ...emailParts] = raw.split("_");
-    const emailFromToken = emailParts.join("_") || fallbackEmail;
-    const meeting = mockMeetings.find((m) => m.id === meetingId) ?? null;
-    return { meeting, attendeeEmail: emailFromToken };
-  }
-
-  // Generic meeting QR (from PR display): match by qr_token
-  const meetingByToken = mockMeetings.find((m) => m.qr_token === token) ?? null;
-  return { meeting: meetingByToken, attendeeEmail: fallbackEmail };
-}
 
 export default function MarkAttendance() {
   const [searchParams] = useSearchParams();
@@ -76,59 +30,23 @@ export default function MarkAttendance() {
       setStatus("login_required");
       return;
     }
-
-    const email = user.email.toLowerCase();
-    const { meeting, attendeeEmail } = resolveTokenToMeeting(token, email);
-
-    if (!meeting) {
-      setStatus("error");
-      setErrorMessage("This attendance link is not associated with any meeting.");
-      return;
-    }
-
-    const finalEmail = (attendeeEmail || email).toLowerCase();
-
-    const existing = loadAttendance();
-    const alreadyMarked = existing.some(
-      (a) => a.meetingId === meeting.id && a.email.toLowerCase() === finalEmail,
-    );
-
-    const now = new Date();
-    const meetingEnd = new Date(meeting.end_time);
-    const isExpired = now.getTime() > meetingEnd.getTime();
-
-    const timer = setTimeout(() => {
-      if (isExpired) {
+    const run = async () => {
+      try {
+        const res = await api.post("/attendance/mark-from-token", { token });
+        const meeting = res.meeting as { title: string; location_name: string };
+        const now = new Date();
+        setMeetingInfo({
+          title: meeting?.title ?? "Meeting",
+          time: now.toLocaleString(),
+          location: meeting?.location_name ?? "",
+        });
+        setStatus("success");
+      } catch (err: any) {
         setStatus("error");
-        setErrorMessage("This attendance link has expired for this meeting.");
-        return;
+        setErrorMessage(err.message || "This QR code is invalid, expired, or attendance has already been marked.");
       }
-
-      if (alreadyMarked) {
-        setStatus("error");
-        setErrorMessage("Attendance has already been marked for this meeting with this account.");
-        return;
-      }
-
-      const updated: StoredAttendance[] = [
-        ...existing,
-        {
-          meetingId: meeting.id,
-          email: finalEmail,
-          timestamp: now.toISOString(),
-        },
-      ];
-      saveAttendance(updated);
-
-      setMeetingInfo({
-        title: meeting.title,
-        time: now.toLocaleString(),
-        location: meeting.location_name,
-      });
-      setStatus("success");
-    }, 900);
-
-    return () => clearTimeout(timer);
+    };
+    run();
   }, [token, user]);
 
   return (

@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { mockMembers, Member } from "@/lib/mock-data";
+import { useEffect, useState } from "react";
+import type { Member } from "@/lib/mock-data";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
@@ -10,13 +10,26 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Plus, Search, Pencil, Trash2 } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
+import { api } from "@/lib/api";
 
 export default function Members() {
-  const [members, setMembers] = useState<Member[]>(mockMembers);
+  const [members, setMembers] = useState<Member[]>([]);
   const [search, setSearch] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingMember, setEditingMember] = useState<Member | null>(null);
   const [form, setForm] = useState({ full_name: "", email: "", role: "member" as Member["role"] });
+
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const data = await api.get("/members");
+        setMembers(data as Member[]);
+      } catch (err: any) {
+        toast({ title: "Failed to load members", description: err.message, variant: "destructive" });
+      }
+    };
+    load();
+  }, []);
 
   const filtered = members.filter(
     (m) => m.full_name.toLowerCase().includes(search.toLowerCase()) || m.email.toLowerCase().includes(search.toLowerCase())
@@ -39,24 +52,35 @@ export default function Members() {
     setDialogOpen(true);
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!form.full_name.trim() || !form.email.trim()) {
       toast({ title: "Validation Error", description: "Name and email are required", variant: "destructive" });
       return;
     }
-    if (editingMember) {
-      setMembers((prev) => prev.map((m) => (m.id === editingMember.id ? { ...m, ...form } : m)));
-      toast({ title: "Member updated" });
-    } else {
-      setMembers((prev) => [...prev, { id: `u${Date.now()}`, ...form }]);
-      toast({ title: "Member added" });
+    try {
+      if (editingMember) {
+        const updated = await api.put(`/members/${editingMember.id}`, form);
+        setMembers((prev) => prev.map((m) => (m.id === editingMember.id ? (updated as Member) : m)));
+        toast({ title: "Member updated" });
+      } else {
+        const created = await api.post("/members", form);
+        setMembers((prev) => [created as Member, ...prev]);
+        toast({ title: "Member added" });
+      }
+      setDialogOpen(false);
+    } catch (err: any) {
+      toast({ title: "Save failed", description: err.message, variant: "destructive" });
     }
-    setDialogOpen(false);
   };
 
-  const handleDelete = (id: string) => {
-    setMembers((prev) => prev.filter((m) => m.id !== id));
-    toast({ title: "Member deleted" });
+  const handleDelete = async (id: string) => {
+    try {
+      await api.delete(`/members/${id}`);
+      setMembers((prev) => prev.filter((m) => m.id !== id));
+      toast({ title: "Member deleted" });
+    } catch (err: any) {
+      toast({ title: "Delete failed", description: err.message, variant: "destructive" });
+    }
   };
 
   return (

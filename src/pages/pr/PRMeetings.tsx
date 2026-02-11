@@ -1,5 +1,6 @@
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { mockMeetings } from "@/lib/mock-data";
+import type { Meeting } from "@/lib/mock-data";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Clock } from "lucide-react";
@@ -15,18 +16,28 @@ import {
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
-import { useState } from "react";
 import { toast } from "@/hooks/use-toast";
+import { api } from "@/lib/api";
 
 export default function PRMeetings() {
   const navigate = useNavigate();
-  const activeMeetings = mockMeetings.filter(
-    (m) => m.is_active && new Date(m.end_time).getTime() > Date.now(),
-  );
+  const [activeMeetings, setActiveMeetings] = useState<Meeting[]>([]);
 
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [feedbackMeetingId, setFeedbackMeetingId] = useState<string | null>(null);
   const [feedbackForm, setFeedbackForm] = useState({ rating: "", comments: "" });
+
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const data = await api.get("/meetings/active");
+        setActiveMeetings(data as Meeting[]);
+      } catch (err: any) {
+        toast({ title: "Failed to load meetings", description: err.message, variant: "destructive" });
+      }
+    };
+    load();
+  }, []);
 
   const feedbackMeeting = activeMeetings.find((m) => m.id === feedbackMeetingId) ?? null;
   const todayLabel = format(new Date(), "yyyy-MM-dd");
@@ -157,7 +168,7 @@ export default function PRMeetings() {
           <DialogFooter>
             <Button
               type="button"
-              onClick={() => {
+              onClick={async () => {
                 if (!feedbackForm.rating.trim()) {
                   toast({
                     title: "Rating required",
@@ -166,9 +177,21 @@ export default function PRMeetings() {
                   });
                   return;
                 }
-                toast({ title: "Feedback recorded", description: "Session feedback saved (mock)." });
-                setFeedbackOpen(false);
-                setFeedbackMeetingId(null);
+                try {
+                  if (!feedbackMeetingId) {
+                    throw new Error("No meeting selected");
+                  }
+                  await api.post("/feedback", {
+                    meetingId: feedbackMeetingId,
+                    rating: Number(feedbackForm.rating),
+                    comments: feedbackForm.comments,
+                  });
+                  toast({ title: "Feedback recorded", description: "Session feedback saved." });
+                  setFeedbackOpen(false);
+                  setFeedbackMeetingId(null);
+                } catch (err: any) {
+                  toast({ title: "Failed to save feedback", description: err.message, variant: "destructive" });
+                }
               }}
             >
               Submit Feedback

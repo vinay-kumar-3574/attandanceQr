@@ -1,22 +1,95 @@
+import { useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { mockMembers, mockMeetings, mockAttendance } from "@/lib/mock-data";
 import { Users, CalendarDays, TrendingUp, Activity } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
+import type { Meeting } from "@/lib/mock-data";
+import { api } from "@/lib/api";
+import { toast } from "@/hooks/use-toast";
 
-const totalMembers = mockMembers.filter((m) => m.role === "member").length;
-const totalMeetings = mockMeetings.length;
-const overallRate = Math.round((mockAttendance.length / (totalMembers * totalMeetings)) * 100);
+type OverviewResponse = {
+  totalMembers: number;
+  totalMeetings: number;
+  activeMeetings: number;
+  overallRate: number;
+};
 
-const meetingAttendanceData = mockMeetings.map((m) => ({
-  name: m.title.length > 15 ? m.title.slice(0, 15) + "…" : m.title,
-  attendance: mockAttendance.filter((a) => a.meeting_id === m.id).length,
-  total: totalMembers,
-  rate: Math.round((mockAttendance.filter((a) => a.meeting_id === m.id).length / totalMembers) * 100),
-}));
+type MeetingStats = {
+  meetingId: string;
+  title: string;
+  attendance: number;
+  totalMembers: number;
+  rate: number;
+};
+
+type RecentAttendance = {
+  id: string;
+  user_name: string;
+  user_email: string;
+  timestamp: string;
+  meetingTitle?: string;
+};
 
 const COLORS = ["hsl(220, 70%, 50%)", "hsl(142, 71%, 45%)", "hsl(38, 92%, 50%)", "hsl(0, 84%, 60%)"];
 
 export default function Dashboard() {
+  const [overview, setOverview] = useState<OverviewResponse | null>(null);
+  const [meetingStats, setMeetingStats] = useState<MeetingStats[]>([]);
+  const [recent, setRecent] = useState<RecentAttendance[]>([]);
+
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const [ov, meetings, recentAttendance] = await Promise.all([
+          api.get("/reports/overview"),
+          api.get("/meetings"),
+          api.get("/reports/recent-attendance"),
+        ]);
+        setOverview(ov as OverviewResponse);
+
+        const meetingList = meetings as Meeting[];
+        const statsPromises = meetingList.map(async (m) => {
+          try {
+            const detail = await api.get(`/reports/meeting/${m.id}`);
+            return {
+              meetingId: m.id,
+              title: m.title,
+              attendance: (detail.totalAttended as number) ?? 0,
+              totalMembers: (detail.totalMembers as number) ?? 0,
+              rate: (detail.rate as number) ?? 0,
+            } as MeetingStats;
+          } catch {
+            return {
+              meetingId: m.id,
+              title: m.title,
+              attendance: 0,
+              totalMembers: 0,
+              rate: 0,
+            } as MeetingStats;
+          }
+        });
+
+        const stats = await Promise.all(statsPromises);
+        setMeetingStats(stats);
+        setRecent(recentAttendance as RecentAttendance[]);
+      } catch (err: any) {
+        toast({ title: "Failed to load dashboard data", description: err.message, variant: "destructive" });
+      }
+    };
+    load();
+  }, []);
+
+  const totalMembers = overview?.totalMembers ?? 0;
+  const totalMeetings = overview?.totalMeetings ?? 0;
+  const overallRate = overview?.overallRate ?? 0;
+  const activeMeetings = overview?.activeMeetings ?? 0;
+
+  const meetingAttendanceData = meetingStats.map((s) => ({
+    name: s.title.length > 15 ? s.title.slice(0, 15) + "…" : s.title,
+    attendance: s.attendance,
+    total: s.totalMembers,
+    rate: s.rate,
+  }));
+
   return (
     <div className="space-y-6 animate-fade-in">
       <div>
@@ -28,7 +101,7 @@ export default function Dashboard() {
         <StatCard icon={Users} label="Total Members" value={totalMembers} />
         <StatCard icon={CalendarDays} label="Total Meetings" value={totalMeetings} />
         <StatCard icon={TrendingUp} label="Attendance Rate" value={`${overallRate}%`} />
-        <StatCard icon={Activity} label="Active Meetings" value={mockMeetings.filter((m) => m.is_active).length} />
+        <StatCard icon={Activity} label="Active Meetings" value={activeMeetings} />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
@@ -81,18 +154,20 @@ export default function Dashboard() {
         </CardHeader>
         <CardContent>
           <div className="space-y-3">
-            {mockAttendance.slice(0, 5).map((a) => {
-              const meeting = mockMeetings.find((m) => m.id === a.meeting_id);
-              return (
-                <div key={a.id} className="flex items-center justify-between rounded-lg border p-3">
-                  <div>
-                    <p className="text-sm font-medium">{a.user_name}</p>
-                    <p className="text-xs text-muted-foreground">Attended: {meeting?.title}</p>
-                  </div>
-                  <span className="text-xs text-muted-foreground">{new Date(a.timestamp).toLocaleString()}</span>
+            {recent.map((a) => (
+              <div key={a.id} className="flex items-center justify-between rounded-lg border p-3">
+                <div>
+                  <p className="text-sm font-medium">{a.user_name}</p>
+                  <p className="text-xs text-muted-foreground">Attended: {a.meetingTitle ?? "Meeting"}</p>
                 </div>
-              );
-            })}
+                <span className="text-xs text-muted-foreground">
+                  {new Date(a.timestamp).toLocaleString()}
+                </span>
+              </div>
+            ))}
+            {recent.length === 0 && (
+              <p className="text-xs text-muted-foreground">No recent attendance records.</p>
+            )}
           </div>
         </CardContent>
       </Card>
