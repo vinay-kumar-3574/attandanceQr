@@ -14,6 +14,7 @@ export default function QRDisplay() {
     mockAttendance.filter((a) => a.meeting_id === meetingId).length
   );
   const [qrToken, setQrToken] = useState(meeting?.qr_token || "");
+  const [remaining, setRemaining] = useState(30);
 
   // Simulate live attendance count updates
   useEffect(() => {
@@ -25,7 +26,22 @@ export default function QRDisplay() {
 
   const refreshQR = () => {
     setQrToken(`tk_${crypto.randomUUID().slice(0, 12)}`);
+    setRemaining(30);
   };
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setRemaining((prev) => {
+        if (prev <= 1) {
+          // rotate token every 30s
+          setQrToken(`tk_${crypto.randomUUID().slice(0, 12)}`);
+          return 30;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   if (!meeting) {
     return (
@@ -62,14 +78,24 @@ export default function QRDisplay() {
           <img src={qrImageUrl} alt="QR Code" className="h-72 w-72 sm:h-96 sm:w-96" />
         </div>
 
-        <div className="flex items-center gap-6">
+        <div className="flex flex-wrap items-center gap-4">
           <div className="flex items-center gap-2 rounded-full bg-primary/10 px-5 py-2">
             <Users className="h-5 w-5 text-primary" />
             <span className="text-lg font-bold">{attendanceCount}</span>
             <span className="text-sm text-muted-foreground">attended</span>
           </div>
-          <Button variant="outline" onClick={refreshQR}>
-            <RefreshCw className="mr-2 h-4 w-4" />Refresh QR
+          <div className="flex items-center gap-2 rounded-full bg-muted px-4 py-2 text-xs">
+            <RefreshCw className="h-3 w-3 text-muted-foreground" />
+            <span className="text-muted-foreground">
+              Auto-refresh in{" "}
+              <span className="font-semibold text-foreground">
+                {remaining.toString().padStart(2, "0")}s
+              </span>
+            </span>
+          </div>
+          <Button variant="outline" size="sm" onClick={refreshQR}>
+            <RefreshCw className="mr-2 h-4 w-4" />
+            Refresh now
           </Button>
         </div>
 

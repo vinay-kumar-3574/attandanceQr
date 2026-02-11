@@ -7,12 +7,16 @@ import { ThemeProvider } from "next-themes";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { AdminLayout } from "@/components/AdminLayout";
+import { PRLayout } from "@/components/PRLayout";
+import { MemberLayout } from "@/components/MemberLayout";
 import Login from "@/pages/Login";
+import Signup from "@/pages/Signup";
 import Dashboard from "@/pages/admin/Dashboard";
 import Members from "@/pages/admin/Members";
 import Meetings from "@/pages/admin/Meetings";
 import Reports from "@/pages/admin/Reports";
 import PRMeetings from "@/pages/pr/PRMeetings";
+import StudentScanner from "@/pages/pr/StudentScanner";
 import QRDisplay from "@/pages/pr/QRDisplay";
 import Scanner from "@/pages/member/Scanner";
 import MarkAttendance from "@/pages/member/MarkAttendance";
@@ -31,6 +35,7 @@ const App = () => (
             <Routes>
               <Route path="/" element={<Navigate to="/login" replace />} />
               <Route path="/login" element={<Login />} />
+              <Route path="/signup" element={<Signup />} />
 
               {/* Admin routes */}
               <Route path="/admin" element={<ProtectedRoute allowedRoles={["admin"]}><AdminLayout /></ProtectedRoute>}>
@@ -41,12 +46,31 @@ const App = () => (
               </Route>
 
               {/* PR routes */}
-              <Route path="/pr/meetings" element={<ProtectedRoute allowedRoles={["pr"]}><PRMeetings /></ProtectedRoute>} />
-              <Route path="/pr/display/:meetingId" element={<ProtectedRoute allowedRoles={["pr"]}><QRDisplay /></ProtectedRoute>} />
+              <Route
+                path="/pr"
+                element={
+                  <ProtectedRoute allowedRoles={["pr"]}>
+                    <PRLayout />
+                  </ProtectedRoute>
+                }
+              >
+                <Route path="meetings" element={<PRMeetings />} />
+                <Route path="scan-student" element={<StudentScanner />} />
+                <Route path="display/:meetingId" element={<QRDisplay />} />
+              </Route>
 
               {/* Member routes */}
-              <Route path="/scanner" element={<ProtectedRoute allowedRoles={["member"]}><Scanner /></ProtectedRoute>} />
-              <Route path="/mark-attendance" element={<MarkAttendance />} />
+              <Route
+                path="/"
+                element={
+                  <ProtectedRoute allowedRoles={["member"]}>
+                    <MemberLayout />
+                  </ProtectedRoute>
+                }
+              >
+                <Route path="scanner" element={<Scanner />} />
+                <Route path="mark-attendance" element={<MarkAttendance />} />
+              </Route>
 
               <Route path="*" element={<NotFound />} />
             </Routes>

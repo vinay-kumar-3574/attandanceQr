@@ -1,17 +1,19 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth, UserRole } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "@/hooks/use-toast";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { QrCode, Shield, Users, Scan } from "lucide-react";
+import { QrCode } from "lucide-react";
 
 export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [role, setRole] = useState<UserRole>("member");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
@@ -20,19 +22,13 @@ export default function Login() {
     e.preventDefault();
     setIsSubmitting(true);
     try {
-      await login(email, password);
+      await login(email, password, role);
       const redirectMap: Record<UserRole, string> = {
         admin: "/admin/dashboard",
         pr: "/pr/meetings",
         member: "/scanner",
       };
-      // We need to re-read user after login, but since mock is sync we can check
-      const roleMap: Record<string, UserRole> = {
-        "admin@example.com": "admin",
-        "pr@example.com": "pr",
-        "member@example.com": "member",
-      };
-      navigate(redirectMap[roleMap[email]] || "/scanner");
+      navigate(redirectMap[role] || "/scanner");
     } catch (err: any) {
       toast({ title: "Login failed", description: err.message, variant: "destructive" });
     } finally {
@@ -77,25 +73,36 @@ export default function Login() {
               <Input
                 id="password"
                 type="password"
-                placeholder="••••••••"
+                placeholder="Enter your password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
               />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="role">Role</Label>
+              <Select value={role} onValueChange={(value) => setRole(value as UserRole)}>
+                <SelectTrigger id="role">
+                  <SelectValue placeholder="Select your role" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="admin">Admin</SelectItem>
+                  <SelectItem value="pr">PR</SelectItem>
+                  <SelectItem value="member">Member</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
             <Button type="submit" className="w-full" disabled={isSubmitting}>
               {isSubmitting ? "Signing in..." : "Sign In"}
             </Button>
           </form>
 
-          <div className="mt-6 rounded-lg border bg-muted/50 p-3">
-            <p className="mb-2 text-xs font-medium text-muted-foreground">Demo Accounts</p>
-            <div className="space-y-1 text-xs text-muted-foreground">
-              <div className="flex items-center gap-2"><Shield className="h-3 w-3" /> admin@example.com / admin123</div>
-              <div className="flex items-center gap-2"><Users className="h-3 w-3" /> pr@example.com / pr123</div>
-              <div className="flex items-center gap-2"><Scan className="h-3 w-3" /> member@example.com / member123</div>
-            </div>
-          </div>
+          <p className="mt-4 text-center text-sm text-muted-foreground">
+            Don&apos;t have an account?{" "}
+            <Link to="/signup" className="font-medium text-primary hover:underline">
+              Sign up
+            </Link>
+          </p>
         </CardContent>
       </Card>
     </div>
