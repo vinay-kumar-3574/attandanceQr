@@ -2,25 +2,58 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
-import Index from "./pages/Index";
-import NotFound from "./pages/NotFound";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { ThemeProvider } from "next-themes";
+import { AuthProvider } from "@/contexts/AuthContext";
+import { ProtectedRoute } from "@/components/ProtectedRoute";
+import { AdminLayout } from "@/components/AdminLayout";
+import Login from "@/pages/Login";
+import Dashboard from "@/pages/admin/Dashboard";
+import Members from "@/pages/admin/Members";
+import Meetings from "@/pages/admin/Meetings";
+import Reports from "@/pages/admin/Reports";
+import PRMeetings from "@/pages/pr/PRMeetings";
+import QRDisplay from "@/pages/pr/QRDisplay";
+import Scanner from "@/pages/member/Scanner";
+import MarkAttendance from "@/pages/member/MarkAttendance";
+import NotFound from "@/pages/NotFound";
 
 const queryClient = new QueryClient();
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
-    <TooltipProvider>
-      <Toaster />
-      <Sonner />
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Index />} />
-          {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
-          <Route path="*" element={<NotFound />} />
-        </Routes>
-      </BrowserRouter>
-    </TooltipProvider>
+    <ThemeProvider attribute="class" defaultTheme="light" enableSystem>
+      <TooltipProvider>
+        <AuthProvider>
+          <Toaster />
+          <Sonner />
+          <BrowserRouter>
+            <Routes>
+              <Route path="/" element={<Navigate to="/login" replace />} />
+              <Route path="/login" element={<Login />} />
+
+              {/* Admin routes */}
+              <Route path="/admin" element={<ProtectedRoute allowedRoles={["admin"]}><AdminLayout /></ProtectedRoute>}>
+                <Route path="dashboard" element={<Dashboard />} />
+                <Route path="members" element={<Members />} />
+                <Route path="meetings" element={<Meetings />} />
+                <Route path="reports" element={<Reports />} />
+              </Route>
+
+              {/* PR routes */}
+              <Route path="/pr/meetings" element={<ProtectedRoute allowedRoles={["pr"]}><PRMeetings /></ProtectedRoute>} />
+              <Route path="/pr/display/:meetingId" element={<ProtectedRoute allowedRoles={["pr"]}><QRDisplay /></ProtectedRoute>} />
+
+              {/* Member routes */}
+              <Route path="/scanner" element={<ProtectedRoute allowedRoles={["member"]}><Scanner /></ProtectedRoute>} />
+              <Route path="/mark-attendance" element={<MarkAttendance />} />
+
+              <Route path="*" element={<NotFound />} />
+            </Routes>
+          </BrowserRouter>
+        </AuthProvider>
+      </TooltipProvider>
+    </ThemeProvider>
   </QueryClientProvider>
 );
 
