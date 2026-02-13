@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import type { Meeting } from "@/lib/mock-data";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Clock } from "lucide-react";
+import { Clock, Link as LinkIcon } from "lucide-react";
 import { format } from "date-fns";
 import { Button } from "@/components/ui/button";
 import {
@@ -45,7 +45,9 @@ export default function PRMeetings() {
   return (
     <div className="mx-auto max-w-4xl p-6 animate-fade-in">
       <h1 className="mb-2 text-2xl font-bold">Select a Meeting</h1>
-      <p className="mb-6 text-muted-foreground">Choose a meeting to display its QR code or record session feedback.</p>
+          <p className="mb-6 text-muted-foreground">
+            Choose a meeting to display its QR code, share the Google Meet link, and record session feedback.
+          </p>
 
       {activeMeetings.length === 0 && (
         <Card>
@@ -58,6 +60,7 @@ export default function PRMeetings() {
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         {activeMeetings.map((m) => {
           const isOffline = m.type === "offline";
+          const attendanceUrl = `${window.location.origin}/mark-attendance?token=${m.qr_token}`;
           return (
             <Card
               key={m.id}
@@ -104,6 +107,37 @@ export default function PRMeetings() {
                   Display QR Code for {todayLabel}
                 </Button>
                 <div className="mt-2 grid gap-2 text-[11px]">
+                  {!isOffline && m.meet_link && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className="w-full justify-center rounded-lg bg-white/90 text-slate-900 hover:bg-white"
+                      size="sm"
+                      onClick={async () => {
+                        await navigator.clipboard.writeText(m.meet_link || "");
+                        toast({ title: "Meet link copied", description: "Google Meet link copied to clipboard." });
+                      }}
+                    >
+                      <LinkIcon className="mr-1 h-3 w-3" />
+                      Copy Google Meet Link
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="w-full justify-center rounded-lg bg-white/80 text-slate-900 hover:bg-white"
+                    size="sm"
+                    onClick={async () => {
+                      await navigator.clipboard.writeText(attendanceUrl);
+                      toast({
+                        title: "Attendance link copied",
+                        description: "Paste this link into the Meet chat for members.",
+                      });
+                    }}
+                  >
+                    <LinkIcon className="mr-1 h-3 w-3" />
+                    Copy Attendance Link
+                  </Button>
                   <Button
                     type="button"
                     variant="secondary"

@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "@/hooks/use-toast";
-import { Camera, CheckCircle2, Clock, MapPin, XCircle } from "lucide-react";
+import { Camera, CheckCircle2, Clock, MapPin, XCircle, Link as LinkIcon } from "lucide-react";
 import { format } from "date-fns";
 import { Meeting } from "@/lib/mock-data";
 import { useAuth } from "@/contexts/AuthContext";
@@ -258,7 +258,22 @@ export default function Scanner() {
                     Mark Attendance for {todayLabel}
                   </Button>
                   <div className="mt-2 grid gap-2 text-[11px]">
-                  <Button
+                    {m.type === "online" && m.meet_link && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        className="w-full justify-center rounded-lg bg-white text-primary hover:bg-slate-50"
+                        asChild
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <a href={m.meet_link || "#"} target="_blank" rel="noopener noreferrer">
+                          <LinkIcon className="mr-1 h-3 w-3" />
+                          Join Google Meet
+                        </a>
+                      </Button>
+                    )}
+                    <Button
                       type="button"
                       variant="secondary"
                       className="w-full justify-center rounded-lg bg-white/15 text-white hover:bg-white/25"

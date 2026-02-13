@@ -122,6 +122,20 @@ router.post("/:id/refresh-token", authRequired, requireRole("admin", "pr"), asyn
   });
 });
 
+// DELETE /api/meetings/:id - delete meeting (admin)
+router.delete("/:id", authRequired, requireRole("admin"), async (req, res) => {
+  const meeting = await Meeting.findById(req.params.id);
+  if (!meeting) {
+    return res.status(404).json({ message: "Meeting not found" });
+  }
+
+  // Remove related attendance records for this meeting
+  await Attendance.deleteMany({ meeting_id: meeting._id });
+  await meeting.deleteOne();
+
+  return res.json({ message: "Meeting deleted" });
+});
+
 // GET /api/meetings/:id/summary - for dashboard/report quick info
 router.get("/:id/summary", authRequired, requireRole("admin", "pr"), async (req, res) => {
   const meetingId = req.params.id;

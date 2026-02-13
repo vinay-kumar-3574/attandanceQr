@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { ArrowLeft, RefreshCw, Users, Clock } from "lucide-react";
+import { ArrowLeft, RefreshCw, Users, Clock, Link as LinkIcon } from "lucide-react";
 import { format } from "date-fns";
 import type { Meeting } from "@/lib/mock-data";
 import { api } from "@/lib/api";
@@ -115,9 +115,58 @@ export default function QRDisplay() {
           </Button>
         </div>
 
-        <p className="max-w-sm text-center text-xs text-muted-foreground">
-          Members can scan this QR code or visit the attendance link to mark their attendance.
-        </p>
+        <div className="mt-4 flex flex-col items-center gap-2 text-xs text-muted-foreground">
+          <p className="max-w-sm text-center">
+            Members can scan this QR code or visit the attendance link to mark their attendance.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-8 px-3 text-[11px]"
+              onClick={async () => {
+                await navigator.clipboard.writeText(attendanceUrl);
+                toast({
+                  title: "Attendance link copied",
+                  description: "Paste this link into the Meet chat for members.",
+                });
+              }}
+            >
+              <LinkIcon className="mr-1 h-3 w-3" />
+              Copy Attendance Link
+            </Button>
+            {meeting.type === "online" && meeting.meet_link && (
+              <>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-8 px-3 text-[11px]"
+                  onClick={async () => {
+                    await navigator.clipboard.writeText(meeting.meet_link || "");
+                    toast({
+                      title: "Meet link copied",
+                      description: "Google Meet link copied to clipboard.",
+                    });
+                  }}
+                >
+                  <LinkIcon className="mr-1 h-3 w-3" />
+                  Copy Google Meet Link
+                </Button>
+                <Button
+                  size="sm"
+                  variant="default"
+                  className="h-8 px-3 text-[11px] bg-primary text-primary-foreground hover:bg-primary/90"
+                  asChild
+                >
+                  <a href={meeting.meet_link || "#"} target="_blank" rel="noopener noreferrer">
+                    <LinkIcon className="mr-1 h-3 w-3" />
+                    Join Google Meet
+                  </a>
+                </Button>
+              </>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );

@@ -12,7 +12,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "server": "node backend/server.js",
-    "server:dev": "nodemon backend/server.js"
+    "server:dev": "nodemon backend/server.js",
+    "seed": "node backend/scripts/seed-initial-data.js"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",

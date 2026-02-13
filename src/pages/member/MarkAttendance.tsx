@@ -30,9 +30,33 @@ export default function MarkAttendance() {
       setStatus("login_required");
       return;
     }
+
     const run = async () => {
       try {
-        const res = await api.post("/attendance/mark-from-token", { token });
+        let latitude: number | null = null;
+        let longitude: number | null = null;
+
+        if ("geolocation" in navigator) {
+          try {
+            const position = await new Promise<GeolocationPosition>((resolve, reject) => {
+              navigator.geolocation.getCurrentPosition(resolve, reject, {
+                enableHighAccuracy: true,
+                timeout: 8000,
+                maximumAge: 0,
+              });
+            });
+            latitude = position.coords.latitude;
+            longitude = position.coords.longitude;
+          } catch {
+            // If location fails or permission denied, we still allow attendance without coordinates
+          }
+        }
+
+        const res = await api.post("/attendance/mark-from-token", {
+          token,
+          latitude,
+          longitude,
+        });
         const meeting = res.meeting as { title: string; location_name: string };
         const now = new Date();
         setMeetingInfo({

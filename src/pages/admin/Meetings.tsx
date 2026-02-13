@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, Video, MapPin, RefreshCw } from "lucide-react";
+import { Plus, Video, MapPin, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { api } from "@/lib/api";
@@ -111,6 +111,16 @@ export default function Meetings() {
     return <Badge variant={v[s]}>{s.charAt(0).toUpperCase() + s.slice(1)}</Badge>;
   };
 
+  const handleDelete = async (id: string) => {
+    try {
+      await api.delete(`/meetings/${id}`);
+      setMeetings((prev) => prev.filter((m) => m.id !== id));
+      toast({ title: "Meeting deleted" });
+    } catch (err: any) {
+      toast({ title: "Failed to delete meeting", description: err.message, variant: "destructive" });
+    }
+  };
+
   return (
     <div className="space-y-6 animate-fade-in">
       <div className="flex items-center justify-between">
@@ -181,9 +191,22 @@ export default function Meetings() {
                   <TableCell className="text-sm">{format(new Date(m.start_time), "MMM d, yyyy h:mm a")}</TableCell>
                   <TableCell>{statusBadge(m)}</TableCell>
                   <TableCell><Switch checked={m.is_active} onCheckedChange={() => toggleActive(m.id)} /></TableCell>
-                  <TableCell className="text-right">
-                    <Button variant="ghost" size="icon" onClick={() => refreshToken(m.id)} title="Refresh QR Token">
+                  <TableCell className="text-right space-x-1">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => refreshToken(m.id)}
+                      title="Refresh QR Token"
+                    >
                       <RefreshCw className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => handleDelete(m.id)}
+                      title="Delete Meeting"
+                    >
+                      <Trash2 className="h-4 w-4 text-destructive" />
                     </Button>
                   </TableCell>
                 </TableRow>
